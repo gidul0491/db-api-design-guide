@@ -259,3 +259,37 @@ controller    응답 dto 로 내보낼 필드를 고르고 상태 코드를 정�
 4.  **실행 주기는 코드에 박지 않고 설정에서 읽습니다.**
 
     운영 중에 주기를 바꿔야 하는 일이 생깁니다. 코드에 박혀 있으면 배포해야 바뀝니다.
+
+5.  **작업을 꺼내 처리하는 코드는 작업 종류를 모르게 만들고, 작업마다 하는 일은 그 작업을 쌓는 모듈에 둡니다.**
+
+    4-1-6 예시의 쇼핑몰은 예약 주문에 물건이 들어오면 고객에게 입고 알림 문자를 보냅니다. 문자는 바로 보내지 않고 작업 테이블(5-9-6)에 쌓아 두었다가 `job` 모듈이 꺼내 보냅니다. 이때 `job` 모듈이 작업 종류를 하나하나 알고 있으면, 작업이 하나 늘 때마다 `job` 모듈을 고쳐야 합니다.
+    ```
+    이렇게 하지 않습니다 — job/job-worker.ts
+
+      cron(1분마다):
+        nextJob = getNextJob()                                           # 다음 할 작업 조회
+        if nextJob.jobKind == 'PREORDER_STOCK_ARRIVED_SMS': sendStockArrivedSms(nextJob)
+        if nextJob.jobKind == 'NORMAL_ORDER_SHIPPED_MAIL':  sendShippedMail(nextJob)
+        # … 작업이 늘 때마다 한 줄씩 추가
+    ```
+    대신 각 모듈의 서비스가 "작업 종류 → 처리 함수" 목록을 내보내고, `job` 모듈은 그 목록들을 합쳐 작업 종류로 함수를 찾아 실행하기만 합니다.
+    ```
+    preorder/reservation/server/reservation.service.ts
+
+      function sendStockArrivedSms(job)
+        reservation = getReservation(job.reservationId)        # 입고된 예약 조회
+        await sendSms(reservation.phone, '입고 알림 내용', ...)   # 예약한 고객에게 입고 알림 문자 발송
+
+      export preorderJobHandlers = {
+        PREORDER_STOCK_ARRIVED_SMS: sendStockArrivedSms,       # 작업 종류 → 처리 함수
+      }
+
+    job/job-worker.ts
+
+      jobHandlers = normalOrderJobHandlers + preorderJobHandlers   # 모듈마다 내보낸 작업 목록 합치기
+
+      cron(1분마다):
+        nextJob = getNextJob()                     # 다음 할 작업 조회
+        jobHandlers[nextJob.jobKind](nextJob)      # nextJob 의 작업 종류에 정해 둔 처리 함수 실행
+    ```
+    이제 예약 주문에 작업이 하나 늘면 `preorder` 모듈의 서비스에 함수 하나와 목록 한 줄만 더하고, `job` 모듈은 열지 않습니다. 처리 함수들을 `jobs/` 같은 폴더에 따로 모으지는 않습니다. 그러면 예약 주문을 고치는 사람이 `preorder`와 `jobs`를 둘 다 열어야 합니다(4-1-5).
