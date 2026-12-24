@@ -57,7 +57,7 @@
     Next.js App Router 예시
     일반 주문과 예약 주문이 같은 주문·결제 테이블을 쓰는 쇼핑몰
 
-    app/                        주소마다 page.tsx · route.ts 만 두고 모듈을 부른다
+    app/                        주소마다 page.tsx · route.ts 만 두고 모듈을 부른다 (10번)
     src/modules/
       normal-order/             일반 주문 — 장바구니 → 결제 → 배송
         cart/        client/ server/
@@ -67,7 +67,7 @@
         checkout/    client/ server/
       job/                      작업 처리 — 쌓기 → 꺼내기 → 실행 → 결과 기록 (5-10-5)
     src/shared/                 단계가 없는 것, 성격별로
-      constants/  helpers/  infra/  middlewares/
+      constants/  helpers/  infra/  middlewares/  ui/
       records/                  여러 모듈이 같이 쓰는 데이터 — 만들기 · 읽기 · 상태 바꾸기만
         order/
           common/               주문 상태 이름 · 입력 검사
@@ -83,15 +83,39 @@
 
 8.  **여러 모듈이 함께 쓰되 단계가 없는 코드는** `modules` **밖의** `shared` **폴더 한 곳에 둡니다.**
 
-    미들웨어, 암복호화, 날짜 처리, 설정 읽기가 여기 해당합니다. 한 모듈 안에 두면 다른 모듈이 그 모듈 내부를 직접 부르게 되고, 그때부터 모듈 경계가 의미를 잃습니다.
+    미들웨어, 암복호화, 날짜 처리, 설정 읽기, 여러 모듈의 화면이 같이 쓰는 버튼·팝업이 여기 해당합니다. 한 모듈 안에 두면 다른 모듈이 그 모듈 내부를 직접 부르게 되고, 그때부터 모듈 경계가 의미를 잃습니다.
 
-    `shared` 안은 성격별로 나눕니다. `constants`에는 고정값을, `helpers`에는 암복호화·파일 처리처럼 외부와 통신하지 않는 순수 함수를, `infra`에는 DB·문자·메일·슬랙·SSH처럼 외부 통신에 기대는 기능을, `middlewares`에는 인증·로깅·오류 응답처럼 업무 로직 밖의 HTTP 처리를, `records`에는 주문·결제처럼 여러 모듈이 같이 쓰는 데이터를 만들고 읽고 상태를 바꾸는 코드를 둡니다. `records`는 데이터마다 폴더를 하나씩 두고(`records/order/`), 그 안을 모듈과 같은 계층으로 나눕니다. 외부와 통신하는지로 `helpers`와 `infra`를 가르면, 테스트에서 갈아 끼울 대상(7-4-4)이 `infra` 한 곳에 모입니다.
+    `shared` 안은 성격별로 나눕니다. `constants`에는 고정값을, `helpers`에는 암복호화·파일 처리처럼 외부와 통신하지 않는 순수 함수를, `infra`에는 DB·문자·메일·슬랙·SSH처럼 외부 통신에 기대는 기능을, `middlewares`에는 인증·로깅·오류 응답처럼 업무 로직 밖의 HTTP 처리를, `ui`에는 버튼·입력·팝업·레이아웃처럼 여러 모듈의 화면이 같이 쓰는 부품을, `records`에는 주문·결제처럼 여러 모듈이 같이 쓰는 데이터를 만들고 읽고 상태를 바꾸는 코드를 둡니다. `records`는 데이터마다 폴더를 하나씩 두고(`records/order/`), 그 안을 모듈과 같은 계층으로 나눕니다. 외부와 통신하는지로 `helpers`와 `infra`를 가르면, 테스트에서 갈아 끼울 대상(7-4-4)이 `infra` 한 곳에 모입니다.
 
     `shared`는 `modules`를 부르지 않습니다. `modules`가 `shared`를 부르는 한 방향이어야 `shared`를 고칠 때 모듈을 열어 보지 않아도 됩니다. 모듈을 불러야 하는 코드라면 `shared`가 아니라 모듈에 둡니다.
 
 9.  **모듈끼리는 서비스 계층을 통해서만 부릅니다.**
 
     다른 모듈의 리포지토리를 직접 부르면 그 모듈의 판단을 건너뛰게 됩니다. 어느 것을 고칠 때 무엇이 함께 깨지는지도 알 수 없게 됩니다.
+
+10. **프레임워크가 위치와 이름을 정한 파일에는 프레임워크가 읽어 가는 선언과 호출만 두고, 하는 일은 모듈이나 `shared`에 둡니다.**
+
+    이런 파일의 자리는 그 파일이 하는 일이 아니라 프레임워크가 그 파일을 부르는 때로 정해집니다. 인증 처리를 `middleware.ts`에 쓰면 인증 코드를 찾는 사람은 `shared/middlewares`와 `middleware.ts`를 둘 다 열어야 합니다(5번). 또 입구 파일에 쓴 로직은 그 파일 밖에서 부를 수 없으므로 배치나 다른 입구가 같은 판단을 다시 씁니다.
+    ```
+    Next.js App Router 예시
+
+    src/middleware.ts      matcher 선언 · shared/middlewares/auth.middleware.ts 호출
+    app/**/page.tsx        metadata 선언 · 모듈의 client 화면 호출
+    app/**/route.ts        runtime 선언 · 모듈의 server 컨트롤러 호출 (5-2의 라우터 자리)
+    app/layout.tsx         shared/ui 의 레이아웃 호출
+    ```
+    `middleware.ts`가 edge 런타임에서 돌면 `middleware.ts`가 부르는 `auth.middleware.ts`도 edge 런타임에서 돌기 때문에 DB에 접속하는 `infra`를 부를 수 없습니다. 옮긴 파일만 보고는 이 제약을 알 수 없으므로 그 파일 머리 주석에 적습니다.
+
+11. **업무 단위 우선을 골랐다면** `src` **안의 코드는** `modules` **아니면** `shared`**에 둡니다. 예외는 시작 파일 하나와 프레임워크가 위치를 정한 파일(10번)뿐입니다.**
+
+    둘 밖에 `src/mcp`나 `src/tools` 같은 폴더가 생기면, 처음 보는 사람은 그 폴더가 업무인지 공용 코드인지 열어 봐야 압니다. 어디에 둘지는 위에서부터 차례로 물어 정합니다.
+    ```
+    한 모듈만 쓰는가                  → 그 모듈
+    다른 모듈을 불러야 하는가          → modules (8번)   예: job · mcp
+    업무 흐름의 단계가 있는가          → modules (6번)
+    모두 아니다                       → shared  (8번)
+    ```
+    사람이 직접 실행하는 명령은 서버가 부르는 코드가 아니므로 `src` 밖의 `scripts`에 둡니다.
 
 ## 4-2 파일과 심볼 이름
 
